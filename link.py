@@ -2,6 +2,7 @@
 import builtins
 import os
 import shutil
+import urllib.parse
 
 PY_BUILTINS = set(dir(builtins))
 
@@ -74,10 +75,13 @@ def link(nodes, terms, links, project_files, root):
         if target.startswith(("http://", "https://", "mailto:")):
             continue
         path, _, anchor = target.partition("#")
+        path = urllib.parse.unquote(path)  # "%20" is a space, as on GitHub
         rel = os.path.normpath(os.path.join(os.path.dirname(l["file"]), path)) if path else l["file"]
         if not os.path.exists(os.path.join(root, rel)):
             errors.append(dict(l, problem="link target file does not exist: " + rel))
             continue
+        if rel == os.pardir or rel.startswith(os.pardir + os.sep):
+            continue  # leaves the project: like a web link, it exists but is not drawn
         if os.path.isdir(os.path.join(root, rel)):
             dest = "file:" + rel
             if dest not in by_id:
@@ -86,6 +90,12 @@ def link(nodes, terms, links, project_files, root):
                 nodes.append(by_id[dest])
         else:
             dest = "doc:" + rel if rel.endswith(".md") else "file:" + rel
+            if dest not in by_id:  # exists but not scanned (e.g. in an ignored folder): link to the file itself
+                dest = "file:" + rel
+                if dest not in by_id:
+                    by_id[dest] = {"id": dest, "kind": "file", "name": rel, "file": None, "line": None,
+                                   "end_line": None, "parent": None, "on_disk": True}
+                    nodes.append(by_id[dest])
         if anchor:
             if (rel, anchor) not in anchors:
                 errors.append(dict(l, problem="heading #%s not found in %s" % (anchor, rel)))

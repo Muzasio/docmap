@@ -195,6 +195,29 @@ def fix_tests():
         finally:
             lookup.urllib.request.urlopen = real
 
+        # 6. Doc links (2026-12-02): "%20" means a space (GitHub rule); a link that leaves the
+        #    project is like a web link: fine if the target exists, an error if it is missing.
+        import link as linkmod
+        root = os.path.join(tmp, "q")
+        os.makedirs(os.path.join(root, "docs"))
+        os.makedirs(os.path.join(tmp, "other"))
+        for f in (os.path.join(root, "docs", "a b.md"), os.path.join(tmp, "other", "README.md")):
+            with open(f, "w") as fh:
+                fh.write("# x\n")
+        links = [{"text": t, "target": t, "file": "docs/i.md", "line": 1, "section": "doc:docs/i.md"}
+                 for t in ("a%20b.md", "../../other/README.md", "../../other/gone.md", "nope%20x.md")]
+        edges, _, _, errors = linkmod.link([], [], links, [], root)
+        bad = {e["target"] for e in errors}
+        expect("link %20 decoded", "a%20b.md" not in bad and any(e["to"].endswith(":docs/a b.md") for e in edges))
+        expect("link outside project, exists: no error, no edge",
+               "../../other/README.md" not in bad and not any("other" in e["to"] for e in edges))
+        expect("link outside project, missing: error", "../../other/gone.md" in bad)
+        expect("link missing inside: error", "nope%20x.md" in bad)
+        nodes = []  # "a b.md" exists but was not scanned (e.g. an ignored folder): edge must hit a real node
+        edges, _, _, _ = linkmod.link(nodes, [], links[:1], [], root)
+        ids = {n["id"] for n in nodes}
+        expect("link to an unscanned doc ends on a known node", edges and all(e["to"] in ids for e in edges))
+
         # 5. Window: files only inside the project (symbolic links followed), error text escaped.
         try:
             import viewer
