@@ -72,7 +72,7 @@ def check(facts, root):
 
     # Second, independent method: count def/class lines with a plain pattern and compare with the parser.
     for rel in facts["python_files"]:
-        by_regex = sorted(m.group(1) for l in lines(rel) for m in [DEF.match(l) or CLASS.match(l)] if m)
+        by_regex = sorted(m.group(1) for l in code_only(lines(rel)) for m in [DEF.match(l) or CLASS.match(l)] if m)
         by_parser = sorted(n["name"] for n in facts["nodes"] if n.get("file") == rel
                            and n["kind"] in ("function", "method", "class"))
         if by_regex != by_parser:

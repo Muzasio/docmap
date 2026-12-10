@@ -236,6 +236,15 @@ def fix_tests():
             expect("path symlink out", fake.safe_path("link.txt") is None)
             expect("path ../", fake.safe_path("../secret.txt") is None)
             expect("error escaped", "<b>" not in viewer.Viewer.render_file(fake, "<b>x</b>"))
+        # 2026-12-10: "def x" inside a docstring was counted by the self-check's line pattern -> false FAILED.
+        import subprocess
+        proj = os.path.join(tmp, "docstring-def")
+        os.makedirs(proj)
+        with open(os.path.join(proj, "m.py"), "w") as f:
+            f.write('"""How to write a plugin:\n  def summary(ctx) -> list\n  class Thing\n"""\n\n\ndef real():\n    return 1\n')
+        r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "..", "docmap.py"), "scan", proj,
+                            "--out", os.path.join(tmp, "docstring-out")], capture_output=True, text=True)
+        expect("def inside docstring is not a function", r.returncode == 0 and "self-check: PASSED" in r.stdout)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("%s review fixes%s" % ("FAIL" if fails else "PASS", "".join("\n  - " + f for f in fails)))
